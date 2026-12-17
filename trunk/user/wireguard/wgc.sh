@@ -34,20 +34,23 @@ REMOTE_NETWORK_LIST="/etc/storage/vpnc_remote_network.list"
 EXCLUDE_NETWORK_LIST="/etc/storage/vpnc_exclude_network.list"
 
 NV_CLIENTS_LIST="$(nvram get vpnc_clients_allowed | tr -s ' ,' '\n')"
-NV_IPSET_LIST="$(nvram get vpnc_ipset_allowed | tr -s ' ,' '\n')"
+NV_REMOTE_IPSET_LIST="$(nvram get vpnc_ipset_allowed | tr -s ' ,' '\n')"
+NV_EXCLUDE_IPSET_LIST="$(nvram get vpnc_ipset_exclude | tr -s ' ,' '\n')"
 
 TABLE=51
 FWMARK=51820
 PREF_WG=5182
 PREF_MAIN=5181
 
-DNSMASQ_IPSET="unblock"
-
-# nethash remote networks
+# remote networks
 VPN_REMOTE_IPSET="vpn.remote"
-# nethash excluded remote networks
+VPN_REMOTE_IPSET_LIST="vpn.remote.list"
+
+# excluded remote networks
 VPN_EXCLUDE_IPSET="vpn.exclude"
-# nethash allowed LAN clients
+VPN_EXCLUDE_IPSET_LIST="vpn.exclude.list"
+
+# allowed LAN clients
 VPN_CLIENTS_IPSET="vpn.clients"
 
 ###
@@ -107,10 +110,21 @@ wg_setdns()
     update_resolvconf
 }
 
+check_endpoint()
+{
+    echo $PEER_ENDPOINT | grep -qi '[a-z]' || return 0
+
+    local r=5
+    while [ $r -gt 0 ]; do
+        timeout 3 2>&1 /usr/bin/nslookup $PEER_ENDPOINT >/dev/null 2>&1 && return 0
+        r=$((r - 1))
+    done
+    return 1
+}
+
 check_host_available()
 {
-    timeout 5 2>&1 nslookup $PEER_ENDPOINT >/dev/null 2>&1
-    if [ $? -ne 0 ]; then
+    if ! check_endpoint; then
         [ -z "$(nvram get wg_log_reduce_t)" ] && log "error: host $PEER_ENDPOINT not found"
         nvram settmp wg_log_reduce_t=1
         nvram settmp wg_need_restart_t=1
@@ -131,7 +145,16 @@ setconf_wg()
         cps()
         {
             local i nv
-            for i in jc jmin jmax i1 i2 i3 i4 i5 h1 h2 h3 h4 s1 s2 s3 s4; do
+            for i in \
+                jc jmin jmax \
+                i1 i2 i3 i4 i5 \
+                h1 h2 h3 h4 \
+                s1 s2 s3 s4 \
+                contentpaddingaddition headerprotectionkey \
+                rekeyaftertime rekeytimeout rejectaftertime \
+                keepalivetimeout maxhandshakeattempts \
+                randomtrailers disablecookies
+            do
                 nv=$(nvram get vpnc_awg_$i | tr -d '\n\r')
                 [ -n "$nv" ] && echo "$i = $nv"
             done
@@ -177,7 +200,7 @@ prevent_access_loss()
     local i ep
 
     for i in \
-        $(nvram get lan_ipaddr) \
+        $(nvram get lan_ipaddr_t) \
         $(nvram get wan_ipaddr) \
         $(nvram get wan0_ipaddr)
     do
@@ -186,7 +209,7 @@ prevent_access_loss()
     done
 
     ep=$($WG show $IF_NAME endpoints | sed -r 's/^.+\t//; s/:[0-9]+$//; s/[][]*//g')
-    [ -n "$ep" ] || return
+    [ -n "$ep" ] || return 1
 
     if [ "$ep" = "${ep#*:}" ]; then
         ip rule add to "$ep" table main pref $PREF_MAIN
@@ -195,20 +218,10 @@ prevent_access_loss()
     fi
 }
 
-add_default_route()
-{
-    ip rule add fwmark $FWMARK table $TABLE pref $PREF_WG
-    ip route replace default dev $IF_NAME table $TABLE 2>/dev/null \
-        || error "unable to add default route dev $IF_NAME table $TABLE"
-}
-
 add_route()
 {
-    # ¯\_(ツ)_/¯
-    sync && sysctl -q vm.drop_caches=3
-    usleep 100000
-
-    add_default_route
+    ip route replace default dev $IF_NAME table $TABLE 2>/dev/null \
+        || error "unable to add default route dev $IF_NAME table $TABLE"
 
     # for local cloudflare warp support on the router
     # padavan does not support nat64
@@ -217,6 +230,8 @@ add_route()
         && ip -6 route replace default dev $IF_NAME metric 1024 2>/dev/null
 
     prevent_access_loss
+
+    ip rule add fwmark $FWMARK table $TABLE pref $PREF_WG
 }
 
 wg_if_init()
@@ -254,7 +269,9 @@ log_unable_connect()
 {
     set_state 0
     [ -n "$(nvram get wg_log_reduce_t)" ] && return
+
     log "unable connect to $PEER_ENDPOINT"
+    stop_fw
 
     # prevent multiple messages
     nvram settmp wg_log_reduce_t=1
@@ -263,8 +280,10 @@ log_unable_connect()
 log_success_connect()
 {
     [ "$(get_state)" = "1" ] && return
+
     log "successfully connected"
     set_state 1
+    start_fw
     nvram unset wg_log_reduce_t
 }
 
@@ -272,7 +291,9 @@ connect_wg()
 {
     # $1 reconnect
 
-    if ! check_connected; then
+    if check_connected; then
+        [ -n "$(nvram get wg_log_reduce_t)" ] && log_success_connect
+    else
         setconf_wg $1
         if check_connection_status; then
             log_success_connect
@@ -357,7 +378,6 @@ start_wg()
         connect_wg
         add_route
         wg_setdns
-        start_fw
 
         call_post_script start
 
@@ -366,16 +386,16 @@ start_wg()
 
 watchdog()
 {
-    if [ -n "$(nvram get wg_need_restart_t)" ]; then
-        stop_wg
-        start_wg
-        exit
-    fi
-
-    is_started || return
-
     (
         flock -n 200 || exit 1
+
+        if [ -n "$(nvram get wg_need_restart_t)" ]; then
+            stop_wg
+            start_wg
+            exit
+        fi
+
+        is_started || return
 
         connect_wg reconnect
         call_post_script watchdog
@@ -435,7 +455,8 @@ call_post_script()
     PEER_ENDPOINT="$PEER_ENDPOINT" \
     PEER_ALLOWEDIPS="$PEER_ALLOWEDIPS" \
     NV_CLIENTS_LIST="$NV_CLIENTS_LIST" \
-    NV_IPSET_LIST="$NV_IPSET_LIST" \
+    NV_REMOTE_IPSET_LIST="$NV_REMOTE_IPSET_LIST" \
+    NV_EXCLUDE_IPSET_LIST="$NV_EXCLUDE_IPSET_LIST" \
     TABLE="$TABLE" \
     FWMARK="$FWMARK" \
     PREF_WG="$PREF_WG" \
@@ -445,8 +466,11 @@ call_post_script()
 
 filter_ipv4()
 {
-    grep -E -x '^[[:space:]]*((25[0-5]|2[0-4][0-9]|1[0-9]{2}|0?[0-9]{1,2})\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|0?[0-9]{1,2})(/(3[0-2]|[12]?[0-9]))?[[:space:]]*$' \
-        | sed -E 's#/32|/0##g' | sort | uniq
+    sed -E 's/#.*$//' \
+        | tr -s '[[:space:],]' '\n' \
+        | grep -E -x '^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|0?[0-9]{1,2})[.]){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|0?[0-9]{1,2})(/(3[0-2]|[12]?[0-9]))?$' \
+        | sed -E 's#/(32|0)$##' \
+        | sort | uniq
 }
 
 ipset_load()
@@ -458,20 +482,19 @@ ipset_load()
     local list="$3"
 
     [ -n "$name" ] || return
-    ipset -q -N $name nethash \
-        && log "ipset '$name' created successfully"
+    ipset -q create $name nethash
     ipset flush $name
 
     if [ "$mode" = "list" ]; then
         [ -s "$list" ] || return
         filter_ipv4 < $list \
-            | sed -E 's#^(.*)$#add '"$name"' \1#' \
-            | ipset restore
+            | sed -E 's#^(.*)$#add '"$name"' \1 -exist#' \
+            | ipset -! restore
     else
         [ -n "$list" ] || return
         printf '%s\n' "$list" | filter_ipv4 \
-            | sed -E 's#^(.*)$#add '"$name"' \1#' \
-            | ipset restore
+            | sed -E 's#^(.*)$#add '"$name"' \1 -exist#' \
+            | ipset -! restore
     fi
 
     [ $? -eq 0 ] || log "ipset '$name' failed to update"
@@ -483,28 +506,38 @@ ipset_create()
 
     [ -n "$IPSET" ] || return
 
-    ipset -q -N $DNSMASQ_IPSET nethash timeout 21600 \
-        && log "ipset '$DNSMASQ_IPSET' with timeout 21600 created successfully"
-
     ipset_load "list" "$VPN_REMOTE_IPSET" "$REMOTE_NETWORK_LIST"
     ipset_load "list" "$VPN_EXCLUDE_IPSET" "$EXCLUDE_NETWORK_LIST"
     ipset_load "nv" "$VPN_CLIENTS_IPSET" "$NV_CLIENTS_LIST"
 
     local name
-    for name in $NV_IPSET_LIST; do
-        ipset -q -N $name nethash \
-            && log "ipset '$name' created successfully"
+    for name in $NV_REMOTE_IPSET_LIST $NV_EXCLUDE_IPSET_LIST; do
+        ipset -q create $name nethash -exist
     done
 
     for name in $(bogon_networks); do
-        ipset -q add $VPN_EXCLUDE_IPSET $name
+        ipset -q add $VPN_EXCLUDE_IPSET $name -exist
     done
 
     echo "$PEER_ALLOWEDIPS" | grep -qv "/0" \
     && log "adding additional AllowedIPs to ipset '$VPN_REMOTE_IPSET'"
 
     for name in $PEER_ALLOWEDIPS; do
-        ipset -q add $VPN_REMOTE_IPSET "$name"
+        ipset -q add $VPN_REMOTE_IPSET "$name" -exist
+    done
+
+    # list of allowed ipsets
+    ipset -q create $VPN_REMOTE_IPSET_LIST list:set
+    ipset flush $VPN_REMOTE_IPSET_LIST
+    for name in $VPN_REMOTE_IPSET $NV_REMOTE_IPSET_LIST; do
+        ipset -q add "$VPN_REMOTE_IPSET_LIST" "$name" -exist
+    done
+
+    # list of excluded ipsets
+    ipset -q create $VPN_EXCLUDE_IPSET_LIST list:set
+    ipset flush $VPN_EXCLUDE_IPSET_LIST
+    for name in $VPN_EXCLUDE_IPSET $NV_EXCLUDE_IPSET_LIST; do
+        ipset -q add "$VPN_EXCLUDE_IPSET_LIST" "$name" -exist
     done
 }
 
@@ -515,7 +548,7 @@ bogon_networks()
         192.0.0.0/24 192.0.2.0/24 198.51.100.0/24
         203.0.113.0/24 224.0.0.0/4 240.0.0.0/4
         $(nvram get vpns_vnet)/24
-        $(nvram get lan_ipaddr)/24"
+        $(nvram get lan_ipaddr_t)/24"
 }
 
 ipt_set_rules()
@@ -527,33 +560,35 @@ ipt_set_rules()
             echo "-A vpnc_wireguard -m set ! --match-set $VPN_CLIENTS_IPSET src -j RETURN"
         fi
 
-        echo "-A vpnc_wireguard -m set --match-set $VPN_EXCLUDE_IPSET dst -j RETURN"
+        echo "-A vpnc_wireguard -m set --match-set $VPN_EXCLUDE_IPSET_LIST dst -j RETURN"
+
+        echo "-A vpnc_wireguard -j CONNMARK --restore-mark"
 
         if [ -n "$DEFAULT" ]; then
-            echo "-A vpnc_wireguard -j vpnc_wireguard_mark"
+            echo "-A vpnc_wireguard -m mark --mark 0 -m conntrack --ctstate NEW -j MARK --set-mark $FWMARK"
         else
-            for i in "$VPN_REMOTE_IPSET" $NV_IPSET_LIST; do
-                [ -n "$i" ] && echo "-A vpnc_wireguard -m set --match-set $i dst -j vpnc_wireguard_mark"
-            done
+            echo "-A vpnc_wireguard -m mark --mark 0 -m conntrack --ctstate NEW -m set --match-set $VPN_REMOTE_IPSET_LIST dst -j MARK --set-mark $FWMARK"
         fi
     else
         for i in $(bogon_networks) $(filter_ipv4 < "$EXCLUDE_NETWORK_LIST"); do
             echo "-A vpnc_wireguard -d $i -j RETURN"
         done
 
+        echo "-A vpnc_wireguard -j CONNMARK --restore-mark"
+
         if [ -n "$NV_CLIENTS_LIST" ]; then
             for i in $NV_CLIENTS_LIST; do
-                echo "-A vpnc_wireguard -s $i -j vpnc_wireguard_remote"
+                echo "-A vpnc_wireguard -m mark --mark 0 -m conntrack --ctstate NEW -s $i -j vpnc_wireguard_remote"
             done
         else
-            echo "-A vpnc_wireguard -j vpnc_wireguard_remote"
+            echo "-A vpnc_wireguard -m mark --mark 0 -m conntrack --ctstate NEW -j vpnc_wireguard_remote"
         fi
 
         if [ -n "$DEFAULT" ]; then
-            echo "-A vpnc_wireguard_remote -j vpnc_wireguard_mark"
+            echo "-A vpnc_wireguard_remote -j MARK --set-mark $FWMARK"
         else
             for i in $(filter_ipv4 < "$REMOTE_NETWORK_LIST"); do
-                echo "-A vpnc_wireguard_remote -d $i -j vpnc_wireguard_mark"
+                echo "-A vpnc_wireguard_remote -d $i -j MARK --set-mark $FWMARK"
             done
         fi
     fi
@@ -571,34 +606,28 @@ stop_fw()
     ipt_remove_rule(){ while iptables -t $1 -C $2 2>/dev/null; do iptables -t $1 -D $2; done }
     ipt_remove_chain(){ iptables -t $1 -F $2 2>/dev/null && iptables -t $1 -X $2 2>/dev/null; }
 
-    ipt_remove_rule "mangle" "PREROUTING -s $(nvram get lan_ipaddr)/24 -j vpnc_wireguard"
+    ipt_remove_rule "mangle" "PREROUTING -s $(nvram get lan_ipaddr_t)/24 -j vpnc_wireguard"
     ipt_remove_rule "mangle" "PREROUTING -s $(nvram get vpns_vnet)/24 -j vpnc_wireguard"
 
     ipt_remove_chain "mangle" "vpnc_wireguard"
     ipt_remove_chain "mangle" "vpnc_wireguard_remote"
-    ipt_remove_chain "mangle" "vpnc_wireguard_mark"
 }
 
 start_fw()
 {
     is_started || return 1
     check_fw && return
+    [ "$(get_state)" = "1" ] || return
 
     iptables-restore -n <<EOF
 *mangle
 :vpnc_wireguard - [0:0]
 :vpnc_wireguard_remote - [0:0]
-:vpnc_wireguard_mark - [0:0]
--A PREROUTING -s $(nvram get lan_ipaddr)/24 -j vpnc_wireguard
+-A PREROUTING -s $(nvram get lan_ipaddr_t)/24 -j vpnc_wireguard
 -A PREROUTING -s $(nvram get vpns_vnet)/24 -j vpnc_wireguard
--A vpnc_wireguard -p udp --dport 53 -j RETURN
--A vpnc_wireguard -p tcp --dport 53 -j RETURN
--A vpnc_wireguard -p udp --dport 123 -j RETURN
+-A vpnc_wireguard -p udp -m multiport --dports 53,123 -j RETURN
 $(ipt_set_rules)
--A vpnc_wireguard_mark -j CONNMARK --restore-mark
--A vpnc_wireguard_mark -m mark --mark $FWMARK -j RETURN
--A vpnc_wireguard_mark -m conntrack --ctstate NEW -j MARK --set-mark $FWMARK
--A vpnc_wireguard_mark -m mark --mark $FWMARK -j CONNMARK --save-mark
+-A vpnc_wireguard -m mark --mark $FWMARK -j CONNMARK --save-mark
 COMMIT
 EOF
     [ $? -eq 0 ] || log "firewall rules update failed"

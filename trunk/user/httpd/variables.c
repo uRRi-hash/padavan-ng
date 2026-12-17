@@ -477,6 +477,12 @@
 #if defined (USE_IPV6)
 			{"force_mld", "", NULL, EVM_RESTART_SYSCTL},
 #endif
+#if defined(SUPPORT_IPSET)
+			{"ipset_enable", "", NULL, EVM_RESTART_IPSET},
+			{"ipset_period", "", NULL, FALSE},
+			{"ipsetes.ipset.json", "File", NULL, EVM_RESTART_IPSET},
+			{"ipsetes.ipset_post_script.sh", "File", NULL, EVM_RESTART_IPSET},
+#endif
 			{"udpxy_enable_x", "", NULL, EVM_RESTART_IPTV},
 			{"xupnpd_enable_x", "", NULL, EVM_RESTART_IPTV},
 			{"xupnpd_udpxy", "", NULL, EVM_RESTART_IPTV},
@@ -502,7 +508,7 @@
 			{"dnsmasq.hosts", "File", NULL, EVM_RESTART_DHCPD},
 			{"dnsmasq.dnsmasq.conf", "File", NULL, EVM_RESTART_DHCPD},
 			{"dnsmasq.dnsmasq.servers", "File", NULL, EVM_RESTART_DHCPD},
-			{"dnsmasq.dnsmasq.ipset", "File", NULL, EVM_RESTART_DHCPD},
+			{"dnsmasq.dnsmasq.ipset", "File", NULL, EVM_FLUSH_IPSET_DHCPD|EVM_RESTART_DHCPD},
 			{"http_access", "", NULL, EVM_RESTART_HTTPD},
 			{"http_proto", "", NULL, EVM_RESTART_HTTPD},
 			{"http_lanport", "", NULL, EVM_RESTART_HTTPD},
@@ -539,6 +545,10 @@
 			{"stubby_server_ip1", "", NULL, EVM_RESTART_STUBBY},
 			{"stubby_server_ip2", "", NULL, EVM_RESTART_STUBBY},
 			{"stubby_server_ip3", "", NULL, EVM_RESTART_STUBBY},
+			{"stubby_server_port0", "", NULL, EVM_RESTART_STUBBY},
+			{"stubby_server_port1", "", NULL, EVM_RESTART_STUBBY},
+			{"stubby_server_port2", "", NULL, EVM_RESTART_STUBBY},
+			{"stubby_server_port3", "", NULL, EVM_RESTART_STUBBY},
 			{"stubby_listen_port", "", NULL, EVM_RESTART_STUBBY|EVM_RESTART_DHCPD},
 			{"stubby_listen_mode", "", NULL, EVM_RESTART_STUBBY|EVM_RESTART_DHCPD},
 			{"stubby_round_robin", "", NULL, EVM_RESTART_STUBBY},
@@ -551,6 +561,7 @@
 			{"zapret_strategy", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapret_clients", "", NULL, FALSE},
 			{"zapret_clients_allowed", "", NULL, EVM_RESTART_ZAPRET},
+			{"zapret_ipset_exclude", "", NULL, EVM_RESTART_ZAPRET},
 			{"zapretc.post_script.sh", "File", NULL, EVM_RESTART_ZAPRET},
 			{"zapretc.strategy", "File", NULL, EVM_RESTART_ZAPRET},
 			{"zapretc.strategy0", "File", NULL, EVM_RESTART_ZAPRET},
@@ -566,6 +577,8 @@
 			{"zapretc.auto.list", "File", NULL, FALSE},
 			{"zapretc.user.list", "File", NULL, FALSE},
 			{"zapretc.exclude.list", "File", NULL, FALSE},
+			{"zapretc.ipset.list", "File", NULL, FALSE},
+			{"zapretc.ipset-exclude.list", "File", NULL, EVM_RESTART_ZAPRET},
 #endif
 #if defined(APP_TOR)
 			{"tor_enable", "", NULL, EVM_RESTART_TOR|EVM_RESTART_DHCPD},
@@ -573,7 +586,6 @@
 			{"torconf.remote_network.list", "File", NULL, EVM_UPDATE_TOR},
 			{"tor_clients", "", NULL, FALSE},
 			{"tor_clients_allowed", "", NULL, EVM_UPDATE_TOR},
-			{"tor_ipset", "", NULL, FALSE},
 			{"tor_ipset_allowed", "", NULL, EVM_UPDATE_TOR},
 			{"tor_proxy_mode", "", NULL, EVM_UPDATE_TOR},
 #endif
@@ -669,8 +681,8 @@
 			{"vpnc_rmsk", "", NULL, EVM_RESTART_VPNCLI},
 			{"vpnc_clients", "", NULL, FALSE},
 			{"vpnc_clients_allowed", "", NULL, EVM_REAPPLY_VPNCLI},
-			{"vpnc_ipset", "", NULL, FALSE},
 			{"vpnc_ipset_allowed", "", NULL, EVM_REAPPLY_VPNCLI},
+			{"vpnc_ipset_exclude", "", NULL, EVM_REAPPLY_VPNCLI},
 #if defined(APP_WIREGUARD)
 			{"vpns_wg_port", "", NULL, EVM_RESTART_VPNSVR},
 			{"vpns_wg_private", "", NULL, EVM_RESTART_VPNSVR},
@@ -709,6 +721,15 @@
 			{"vpnc_awg_s2", "", NULL, EVM_RESTART_VPNCLI},
 			{"vpnc_awg_s3", "", NULL, EVM_RESTART_VPNCLI},
 			{"vpnc_awg_s4", "", NULL, EVM_RESTART_VPNCLI},
+			{"vpnc_awg_contentpaddingaddition", "", NULL, EVM_RESTART_VPNCLI},
+			{"vpnc_awg_rekeyaftertime", "", NULL, EVM_RESTART_VPNCLI},
+			{"vpnc_awg_rekeytimeout", "", NULL, EVM_RESTART_VPNCLI},
+			{"vpnc_awg_rejectaftertime", "", NULL, EVM_RESTART_VPNCLI},
+			{"vpnc_awg_keepalivetimeout", "", NULL, EVM_RESTART_VPNCLI},
+			{"vpnc_awg_maxhandshakeattempts", "", NULL, EVM_RESTART_VPNCLI},
+			{"vpnc_awg_headerprotectionkey", "", NULL, EVM_RESTART_VPNCLI},
+			{"vpnc_awg_randomtrailers", "", NULL, EVM_RESTART_VPNCLI},
+			{"vpnc_awg_disablecookies", "", NULL, EVM_RESTART_VPNCLI},
 #endif
 #if defined(APP_OPENVPN)
 			{"vpns_ov_mode", "", NULL, EVM_RESTART_VPNSVR},
@@ -1055,6 +1076,10 @@
 		{EVM_REAPPLY_VPNSVR,		EVT_REAPPLY_VPNSVR,		RCN_REAPPLY_VPNSVR,	0},
 		{EVM_REAPPLY_VPNCLI,		EVT_REAPPLY_VPNCLI,		RCN_REAPPLY_VPNCLI,	0},
 		{EVM_RESTART_DHCPD,		EVT_RESTART_DHCPD,		RCN_RESTART_DHCPD,	0},
+#if defined(SUPPORT_IPSET)
+		{EVM_FLUSH_IPSET_DHCPD,		EVT_FLUSH_IPSET_DHCPD,		RCN_FLUSH_IPSET_DHCPD,	0},
+		{EVM_RESTART_IPSET,		EVT_RESTART_IPSET,		RCN_RESTART_IPSET,	0},
+#endif
 		{EVM_RESTART_SWITCH_CFG,	EVT_RESTART_SWITCH_CFG,		RCN_RESTART_SWITCH_CFG,	0},
 		{EVM_RESTART_SWITCH_VLAN,	EVT_RESTART_SWITCH_VLAN,	RCN_RESTART_SWITCH_VLAN,0},
 		{EVM_RESTART_DDNS,		EVT_RESTART_DDNS,		RCN_RESTART_DDNS,	0},

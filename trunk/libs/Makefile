@@ -155,8 +155,7 @@ ifneq (,$(filter y,$(CONFIG_FIRMWARE_INCLUDE_PRIVOXY) \
 LIBS_INCLUDE_LIBPCRE=y
 endif
 
-ifneq (,$(filter y, $(CONFIG_FIRMWARE_INCLUDE_QUIC) \
-                    $(CONFIG_FIRMWARE_INCLUDE_QUIC_NGTCP2)))
+ifeq ($(CONFIG_FIRMWARE_INCLUDE_QUIC),y)
 QUIC_ENABLED=y
 endif
 
@@ -173,14 +172,14 @@ LIBS_INCLUDE_LIBCARES=y
 LIBS_INCLUDE_LIBEV=y
 endif
 
-ifneq (,$(filter y,$(QUIC_ENABLED) $(CONFIG_FIRMWARE_INCLUDE_OPENSSL_35)))
+ifeq ($(QUIC_ENABLED),y)
 SSL_VER = 3.5
 else ifeq ($(CONFIG_FIRMWARE_INCLUDE_OPENSSL_11),y)
 SSL_VER = 1.1
 else ifeq ($(CONFIG_FIRMWARE_INCLUDE_OPENSSL_10),y)
 SSL_VER = 1.0
 else
-SSL_VER = 3.0
+SSL_VER = 3.5
 endif
 
 dir_y						+= libz
@@ -192,13 +191,8 @@ dir_$(LIBS_INCLUDE_LIBUSB_0)			+= libusb
 dir_$(LIBS_INCLUDE_LIBUSB_1)			+= libusb-1.0
 dir_y						+= libnfnetlink
 
-ifneq (,$(filter y,$(CONFIG_FIRMWARE_INCLUDE_NFQWS2) \
-                   $(CONFIG_FIRMWARE_INCLUDE_ZAPRET2)))
-dir_y						+= libluajit
-endif
-
+dir_$(CONFIG_FIRMWARE_INCLUDE_ZAPRET2)		+= libluajit
 dir_$(CONFIG_FIRMWARE_INCLUDE_QRENCODE)		+= libqrencode
-
 dir_y						+= libmnl
 dir_y						+= libnetfilter_queue
 
@@ -243,6 +237,10 @@ endif
 dir_$(LIBS_INCLUDE_LIBEVENT)			+= libevent
 
 all:
+ifneq ($(LIBS_INCLUDE_LIBSSL),y)
+	sed -i "s/\# CONFIG_FEATURE_WGET_HTTPS is not set/CONFIG_FEATURE_WGET_HTTPS=y/" $(DESTDIR)/busybox.config
+	sed -i "s/CONFIG_FEATURE_WGET_OPENSSL=y/\# CONFIG_FEATURE_WGET_OPENSSL is not set/" $(DESTDIR)/busybox.config
+endif
 	for i in $(dir_y) ; do \
 		[ -d $$i ] && \
 		$(MAKE) -j1 -C $$i || \

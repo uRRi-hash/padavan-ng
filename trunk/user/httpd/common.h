@@ -95,6 +95,8 @@ typedef u_int8_t u8;
 #define EVM_REAPPLY_VPNCLI		(1ULL << 50)
 #define EVM_UPDATE_TOR			(1ULL << 51)
 #define EVM_RELOAD_TOR			(1ULL << 52)
+#define EVM_FLUSH_IPSET_DHCPD		(1ULL << 53)
+#define EVM_RESTART_IPSET		(1ULL << 54)
 
 #define EVM_RELOAD_FIREWALL		(1ULL << 60)
 #define EVM_RESTART_REBOOT		(1ULL << 62)
@@ -104,6 +106,7 @@ typedef u_int8_t u8;
 #define EVT_RESTART_FIREWALL		1
 #define EVT_RELOAD_FIREWALL		1
 #define EVT_RESTART_DHCPD		1
+#define EVT_FLUSH_IPSET_DHCPD		1
 #define EVT_RESTART_RADV		1
 #define EVT_RESTART_DDNS		1
 #define EVT_RESTART_UPNP		1
@@ -158,6 +161,7 @@ typedef u_int8_t u8;
 #define EVT_RESTART_PRIVOXY		1
 #define EVT_RESTART_DNSCRYPT		1
 #define EVT_RESTART_ZRAM		1
+#define EVT_RESTART_IPSET		1
 #define EVT_RESTART_REBOOT		40
 
 struct variable

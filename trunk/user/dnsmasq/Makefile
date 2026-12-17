@@ -1,6 +1,6 @@
 # https://thekelleys.org.uk
 
-SRC_NAME = dnsmasq-2.92
+SRC_NAME = dnsmasq-2.93
 SRC_URL  = https://thekelleys.org.uk/dnsmasq/$(SRC_NAME).tar.xz
 
 COPTS = -DHAVE_BROKEN_RTC -DNO_INOTIFY -DNO_AUTH -DNO_LOOP -DNO_DUMPFILE -DNO_ID
@@ -13,7 +13,7 @@ CFLAGS += -ffunction-sections -fdata-sections -fvisibility=hidden
 LDFLAGS += -Wl,--gc-sections
 
 all: download_test extract_test
-	$(MAKE) -C $(SRC_NAME) COPTS="$(COPTS)" CFLAGS="$(CFLAGS)" LDFLAGS="$(LDFLAGS)"
+	$(MAKE) -j$(HOST_NCPU) -C $(SRC_NAME) COPTS="$(COPTS)" CFLAGS="$(CFLAGS)" LDFLAGS="$(LDFLAGS)"
 
 download_test:
 	( if [ ! -f $(SRC_NAME).tar.xz ]; then \

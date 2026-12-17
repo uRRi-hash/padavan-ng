@@ -627,6 +627,11 @@ struct nvram_pair router_defaults[] = {
 	{ "stubby_server_ip0", "8.8.8.8" },
 	{ "stubby_server_ip1", "" },
 	{ "stubby_server_ip2", "" },
+	{ "stubby_server_ip3", "" },
+	{ "stubby_server_port0", "" },
+	{ "stubby_server_port1", "" },
+	{ "stubby_server_port2", "" },
+	{ "stubby_server_port3", "" },
 	{ "stubby_listen_port", "5453" },
 	{ "stubby_listen_mode", "0" },
 	{ "stubby_round_robin", "1" },
@@ -638,6 +643,7 @@ struct nvram_pair router_defaults[] = {
 	{ "zapret_log", "0" },
 	{ "zapret_clients", "192.168.1.0/24,10.8.0.0/24" },
 	{ "zapret_clients_allowed", "" },
+	{ "zapret_ipset_exclude", "" },
 #endif
 #if defined (APP_TOR)
 	{ "tor_enable", "0" },
@@ -645,7 +651,6 @@ struct nvram_pair router_defaults[] = {
 	{ "tor_clients", "192.168.1.0/24,10.8.0.0/24" },
 	{ "tor_clients_allowed", "" },
 #if defined(SUPPORT_IPSET)
-	{ "tor_ipset", "tor" },
 	{ "tor_ipset_allowed", "tor" },
 #endif
 #endif
@@ -801,8 +806,10 @@ struct nvram_pair router_defaults[] = {
 	{ "vpnc_clients", "192.168.1.0/24,10.8.0.0/24" },
 	{ "vpnc_clients_allowed", "" },
 #if defined(SUPPORT_IPSET)
-	{ "vpnc_ipset", "unblock" },
 	{ "vpnc_ipset_allowed", "unblock" },
+	{ "vpnc_ipset_exclude", "" },
+	{ "ipset_enable", "0" },
+	{ "ipset_period", "24" },
 #endif
 
 	{ "vpns_ov_mode", "1" },
@@ -830,8 +837,8 @@ struct nvram_pair router_defaults[] = {
 	{ "vpns_wg_private", "" },
 	{ "vpns_wg_public", "" },
 	{ "vpns_wg_ext_addr", "" },
-	{ "vpns_wg_mtu", "1420" },
-	{ "vpnc_wg_mtu", "1420" },
+	{ "vpns_wg_mtu", "1280" },
+	{ "vpnc_wg_mtu", "1280" },
 	{ "vpnc_wg_if_addr", "" },
 	{ "vpnc_wg_if_private", "" },
 	{ "vpnc_wg_if_preshared", "" },
@@ -860,6 +867,15 @@ struct nvram_pair router_defaults[] = {
 	{ "vpnc_awg_s2", "0" },
 	{ "vpnc_awg_s3", "0" },
 	{ "vpnc_awg_s4", "0" },
+	{ "vpnc_awg_contentpaddingaddition", "0" },
+	{ "vpnc_awg_rekeyaftertime", "120" },
+	{ "vpnc_awg_rekeytimeout", "5" },
+	{ "vpnc_awg_rejectaftertime", "180" },
+	{ "vpnc_awg_keepalivetimeout", "10" },
+	{ "vpnc_awg_maxhandshakeattempts", "3" },
+	{ "vpnc_awg_headerprotectionkey", "" },
+	{ "vpnc_awg_randomtrailers", "0" },
+	{ "vpnc_awg_disablecookies", "0" },
 #endif
 	{ 0, 0 }
 };

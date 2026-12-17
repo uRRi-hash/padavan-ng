@@ -1,6 +1,6 @@
 # https://busybox.net
 
-SRC_NAME = busybox-1.37.0
+SRC_NAME = busybox-1.38.0
 SRC_URL = https://busybox.net/downloads/$(SRC_NAME).tar.bz2
 
 CFLAGS += -ffunction-sections -fdata-sections -fvisibility=hidden
@@ -8,7 +8,7 @@ LDFLAGS += -Wl,--gc-sections
 
 all: download_test extract_test
 	cp -fL $(STAGEDIR)/busybox.config $(SRC_NAME)/.config
-	$(MAKE) -C $(SRC_NAME)
+	$(MAKE) -j$(HOST_NCPU) -C $(SRC_NAME)
 
 download_test:
 	( if [ ! -f $(SRC_NAME).tar.bz2 ]; then \

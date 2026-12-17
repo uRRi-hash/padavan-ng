@@ -187,12 +187,16 @@ helpcontent[25] = new Array("",
 				"<#Adm_Svc_doh_desc#>",
 				"<#Service_Stubby_Desc#>",
 				"<#Service_Stubby_Mode_Desc#>",
-				"<#Service_DNSCrypt_Mode_Desc#>");
+				"<#Service_DNSCrypt_Mode_Desc#>",
+				"<#Service_Stubby_Port_Desc#>");
 
 // VPN
 helpcontent[26] = new Array("",
 				"<#WG_External_address_desc#>",
-				"<#WG_Private_key_desc#>");
+				"<#WG_Private_key_desc#>",
+				"<#AmneziaWG_HeaderProtectionKey_desc#>",
+				"<#AmneziaWG_RandomTrailers_desc#>",
+				"<#AmneziaWG_DisableCookies_desc#>");
 
 function openTooltip(obj, hint_array_id, hint_show_id)
 {
